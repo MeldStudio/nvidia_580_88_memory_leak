@@ -627,17 +627,36 @@ NV_ENC_REGISTERED_PTR NvEncoder::RegisterResource(void *pBuffer, NV_ENC_INPUT_RE
     int width, int height, int pitch, NV_ENC_BUFFER_FORMAT bufferFormat, NV_ENC_BUFFER_USAGE bufferUsage, 
     NV_ENC_FENCE_POINT_D3D12* pInputFencePoint)
 {
-    NV_ENC_REGISTER_RESOURCE registerResource = { NV_ENC_REGISTER_RESOURCE_VER };
-    registerResource.resourceType = eResourceType;
-    registerResource.resourceToRegister = pBuffer;
-    registerResource.width = width;
-    registerResource.height = height;
-    registerResource.pitch = pitch;
-    registerResource.bufferFormat = bufferFormat;
-    registerResource.bufferUsage = bufferUsage;
-    registerResource.pInputFencePoint = pInputFencePoint;
-    NVENC_API_CALL(m_nvenc.nvEncRegisterResource(m_hEncoder, &registerResource));
+    // Infinitely loop registering and immediantly unregistering a resource. With the 580.88 driver this
+    // will cause a memory leak but with 577.00 thereis no memory leak.
+    size_t i = 0;
+    while (true) {
+        // Register the reosource.
+        NV_ENC_REGISTER_RESOURCE registerResource = { NV_ENC_REGISTER_RESOURCE_VER };
+        registerResource.resourceType = eResourceType;
+        registerResource.resourceToRegister = pBuffer;
+        registerResource.width = width;
+        registerResource.height = height;
+        registerResource.pitch = pitch;
+        registerResource.bufferFormat = bufferFormat;
+        registerResource.bufferUsage = bufferUsage;
+        registerResource.pInputFencePoint = pInputFencePoint;
+        {
+            std::cout << "Register resource:   " << i << std::endl;
+            auto result = m_nvenc.nvEncRegisterResource(m_hEncoder, &registerResource);
+            assert(result == NV_ENC_SUCCESS);
+        }
 
+        // Immediantly unregister the registered resource.
+        {
+            std::cout << "Unregister resource: " << i++ << std::endl;
+            auto result = m_nvenc.nvEncUnregisterResource(m_hEncoder, registerResource.registeredResource);
+            assert(result == NV_ENC_SUCCESS);
+        }
+    }
+
+    // Not reached.
+    NV_ENC_REGISTER_RESOURCE registerResource;
     return registerResource.registeredResource;
 }
 
